@@ -19,8 +19,8 @@
 
   var STATE_VERSION = 1;
 
-  var MERGE_PT = [0, 20, 50, 120];   // points for creating tier 1/2/3
-  var DELIVER_PT = [10, 30, 80, 200]; // points for delivering tier 0..3
+  var MERGE_PT = [0, 20, 50, 120, 280];
+  var DELIVER_PT = [10, 30, 80, 200, 460];
   var TASK_PT = 150;                  // bonus per completed task
   var STREAK_PT = 5;                  // extra per productive streak length
   var PAR_MOVE_PT = 15;               // win bonus per move under par
@@ -163,7 +163,10 @@
       events: []
     };
     cfg.tasks.forEach(function (t) {
-      state.tasks.push({ label: t.label, reqs: clone(t.reqs), got: t.reqs.map(function () { return 0; }), done: false });
+      var task = { label: t.label, reqs: clone(t.reqs), got: t.reqs.map(function () { return 0; }), done: false };
+      if (t.resident) task.resident = t.resident;
+      if (t.reply) task.reply = t.reply;
+      state.tasks.push(task);
     });
 
     // Seeded initial supplies: tier-0 items, weighted toward chains the
@@ -278,6 +281,16 @@
       finalizeScore(ns);
       return { ok: true, state: ns, events: ns.events };
     }
+    if (cmd.type === 'expire') {
+      if (state.terminal || !state.cfg.timeLimitSec || !Number.isFinite(cmd.atMs) || cmd.atMs < state.cfg.timeLimitSec * 1000) {
+        return { ok: false, reason: INVALID.BAD_CMD, state: state, events: [] };
+      }
+      var expired = clone(state);
+      expired.elapsedMs = state.cfg.timeLimitSec * 1000;
+      expired.terminal = { reason: TERMINAL.TIME, won: false };
+      expired.events = [{ type: 'lose', reason: TERMINAL.TIME }];
+      return { ok: true, state: expired, events: expired.events };
+    }
     var reason = checkAction(state, cmd);
     if (reason) return { ok: false, reason: reason, state: state, events: [] };
 
@@ -329,6 +342,7 @@
         task.done = true;
         s.score.taskBonus += TASK_PT;
         s.events.push({ type: 'task-complete', task: match.task, label: task.label });
+        if (task.reply) s.events.push({ type: 'resident', reply: task.reply });
       }
     }
     if (!productive) s.streak = 0;
@@ -416,6 +430,8 @@
       var count = 1 + (round >= 4 ? rng.int(2) : 0);
       tasks.push({
         label: 'Harbor commission ' + round + '.' + (i + 1),
+        wave: round,
+        order: i + 1,
         reqs: [{ chain: chain, tier: tier, count: count }],
         got: [0],
         done: false
@@ -442,6 +458,26 @@
   function finalizeScore(s) {
     s.score.total = s.score.mergePoints + s.score.deliverPoints + s.score.taskBonus +
       s.score.moveBonus + s.score.timeBonus;
+  }
+
+  // Actions until the next tide. A spawn fires when tick % every === 0 after
+  // the action, so a fresh board (tick 0) and a board that just spawned both
+  // wait a full cycle.
+  function tideRemaining(state) {
+    if (!state.cfg.spawn || !state.cfg.spawn.every) return null;
+    var every = state.cfg.spawn.every;
+    var mod = state.tick % every;
+    return mod === 0 ? every : every - mod;
+  }
+
+  // Stars if the repair were finished on this move. 3 at or under par, 2
+  // within a short overrun, 1 after that. A loss shows 0 in the UI.
+  function paceStars(moves, par) {
+    if (!par || par < 1) return 0;
+    if (moves <= par) return 3;
+    var room = Math.max(4, Math.floor(par * 0.35));
+    if (moves <= par + room) return 2;
+    return 1;
   }
 
   // ---------- hints (same legality surface as play) ----------
@@ -529,6 +565,8 @@
     checkAction: checkAction,
     legalActions: legalActions,
     hint: hint,
+    tideRemaining: tideRemaining,
+    paceStars: paceStars,
     tasksComplete: tasksComplete,
     matchingReq: matchingReq,
     hasEscape: hasEscape,

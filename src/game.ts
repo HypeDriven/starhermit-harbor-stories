@@ -16,29 +16,59 @@ loadClassic("js/rules.js");
 
 export interface Loc { r: number; c: number }
 export interface Item { c: string; t: number }
-export interface Task { label: string; reqs: { chain: string; tier: number; count: number }[]; got: number[]; done: boolean }
+export interface Task { label: string; resident?: string; wave?: number; order?: number; reqs: { chain: string; tier: number; count: number }[]; got: number[]; done: boolean }
 export interface RulesEvent { type: string; [key: string]: unknown }
+type Scene = [string, string, [string, string], [string, string]];
+export interface Stage {
+  id: string;
+  kind: string;
+  index?: number;
+  name: string;
+  intro?: string;
+  date?: string;
+  chapter?: number;
+  scene?: Scene;
+  board: { rows: number; cols: number };
+  mechanics: { undo: boolean; hint: boolean };
+  moveLimit: number;
+  timeLimitSec: number;
+  spawn: { every: number; per: number } | null;
+  par: { moves: number; timeSec: number } | null;
+}
 export interface GameState {
-  cfg: { name?: string; intro?: string; board: { rows: number; cols: number } };
+  cfg: Stage;
   board: (Item | null)[][];
   tasks: Task[];
   moves: number;
-  score: { total: number };
+  tick: number;
+  streak: number;
+  endlessRound: number;
+  score: { total: number; moveBonus: number; timeBonus: number };
   terminal: { won: boolean; reason: string } | null;
 }
 interface Chain { label: string; icon: string; color: number; tiers: string[] }
 interface ContentApi {
   CHAINS: Record<string, Chain>;
   CHAIN_ORDER: string[];
-  JOURNEY: ({ name: string; intro?: string } & Record<string, unknown>)[];
+  JOURNEY: Stage[];
+  CHAPTER_NAMES: string[];
+  CHALLENGES: Stage[];
+  PRACTICE: Stage[];
+  SCORE_CHASE: Stage;
+  dailyConfig(date: string): Stage;
+  weeklyConfig(date: string): Stage;
+  utcDateString(): string;
+  journeyStage(index: number, decision: number): Stage;
   ACHIEVEMENTS: { key: string; name: string }[];
   itemLabel(chain: string, tier: number): string;
 }
-type Hint = { type: string; at?: Loc; from: Loc; to: Loc; item: Item } | null;
+type Hint = { type: string; why?: string; at?: Loc; from: Loc; to: Loc; item: Item } | null;
 interface RulesApi {
   createGame(cfg: unknown): GameState;
   applyCommand(state: GameState, cmd: unknown): { ok: boolean; reason?: string; state: GameState; events: RulesEvent[] };
   hint(state: GameState): Hint;
+  tideRemaining(state: GameState): number | null;
+  paceStars(moves: number, par: number): number;
 }
 const G = globalThis as unknown as { HSContent: ContentApi; HSRules: RulesApi };
 export const Content = G.HSContent;
@@ -53,6 +83,15 @@ let startedAt = 0;
 let lbFn: (() => string) | null = null;
 /** Counts rounds started, so a late leaderboard answer for an old round is dropped. */
 let round = 0;
+let previousMove: GameState | null = null;
+export let sceneReply: number | null = null;
+
+export function journeyIndex(): number { return progress().journey; }
+export function finishJourney(): boolean { return journeyIndex() >= Content.JOURNEY.length; }
+export function utcDate(): string { return Content.utcDateString(); }
+export function remainingSeconds(): number {
+  return Math.max(0, Math.ceil((state?.cfg.timeLimitSec ?? 0) - (performance.now() - startedAt) / 1000));
+}
 
 export function status(): string { return statusFn(); }
 export function leaderboardLine(): string | null { return lbFn ? lbFn() : null; }
@@ -68,20 +107,56 @@ export function chainColor(chain: string): number { return Content.CHAINS[chain]
 function same(a: Loc | null, b: Loc | null): boolean { return !!a && !!b && a.r === b.r && a.c === b.c; }
 export function isSelected(r: number, c: number): boolean { return same(selected, { r, c }); }
 
-export function startGame(): void {
+export function continueJourney(): void {
+  const n = Math.min(journeyIndex(), Content.JOURNEY.length - 1);
+  startGame(Content.journeyStage(n, progress().lamp));
+}
+
+export function startGame(cfg: Stage): void {
   lbFn = null;
   round++;
   startAmbience();
   sfx("ui-start");
-  const cfg = Content.JOURNEY[0]!;
   state = Rules.createGame(cfg);
   selected = null;
+  previousMove = null;
+  sceneReply = null;
   startedAt = performance.now();
   setStatus(() => (cfg.intro ? T(cfg.intro) : T("Select a tool, then an open or matching adjacent cell.")));
 }
 
+export function restartGame(): void { if (state) startGame(state.cfg); }
+
+export function chooseReply(choice: number): void {
+  if (!state?.terminal?.won || !state.cfg.scene || sceneReply !== null) return;
+  sceneReply = choice;
+  const doc = progress();
+  if (state.cfg.index === 0 && !doc.lamp) {
+    doc.lamp = choice + 1;
+    doc.journey = Math.max(doc.journey, 1);
+    persist();
+  }
+  const reply = state.cfg.scene[choice === 0 ? 2 : 3];
+  announce(T(reply[1]));
+}
+
+export function nextRepair(): void {
+  const index = state?.cfg.index;
+  if (index !== undefined && index + 1 < Content.JOURNEY.length) {
+    startGame(Content.journeyStage(index + 1, progress().lamp));
+  } else quitToTitle();
+}
+
+export function fittingBits(): number { return progress().fittingBits; }
+export function installFitting(bit: number): void {
+  const doc = progress();
+  if (!doc.journey || (doc.fittingBits & bit)) return;
+  doc.fittingBits |= bit;
+  persist();
+}
+
 /** Back to the title screen (the round is dropped, as the browser build's reload did). */
-export function quitToTitle(): void { state = null; selected = null; }
+export function quitToTitle(): void { state = null; selected = null; previousMove = null; }
 
 function invalidText(reason: string | undefined): string {
   switch (reason) {
@@ -116,7 +191,12 @@ function eventText(e: RulesEvent): string {
       ? T("Merged into {item}. +{points} (streak {streak})", { item: item(), points: Number(e.points), streak: Number(e.streak) })
       : T("Merged into {item}. +{points}", { item: item(), points: Number(e.points) });
     case "deliver": return T("Delivered {item} to {task}. +{points}", { item: item(), task: T(String(e.label)), points: Number(e.points) });
-    case "task-complete": return T("{task} complete!", { task: T(String(e.label)) });
+    case "task-complete": {
+      const task = state?.tasks[Number(e.task)];
+      if (task?.resident) return T("{name}: {task} complete!", { name: T(task.resident), task: T(String(e.label)) });
+      return T("{task} complete!", { task: T(String(e.label)) });
+    }
+    case "resident": return T(String(e.reply));
     case "round": return T("Round {n} begins.", { n: Number(e.round) });
     case "win": return T("Every task is done — the harbor is restored!");
     case "lose": return loseText(e.reason);
@@ -138,20 +218,26 @@ function statusFromEvents(list: RulesEvent[]): string {
 
 function apply(command: Record<string, unknown>): boolean {
   if (!state) return false;
-  command.atMs = performance.now() - startedAt;
+  const elapsed = performance.now() - startedAt;
+  command.atMs = elapsed;
+  if (command.type !== "expire" && state.cfg.timeLimitSec && elapsed >= state.cfg.timeLimitSec * 1000) {
+    command.type = "expire";
+  }
   const result = Rules.applyCommand(state, command);
   if (!result.ok) {
     setStatus(() => invalidText(result.reason));
     sfx("invalid");
     return false;
   }
+  previousMove = state.cfg.mechanics.undo && (command.type === "move" || command.type === "merge") && result.state.terminal?.reason !== "time-up" ? state : null;
   state = result.state;
   const doc = progress();
   let changed = false;
   const unlocked: { name: string }[] = [];
   for (const e of result.events) {
     sfx(e.type);
-    const r = Progress.track(doc, e, Content.ACHIEVEMENTS, Date.now());
+    const tracked = e.type === "win" ? { ...e, kind: state.cfg.kind, stage: state.cfg.index, date: state.cfg.date } : e;
+    const r = Progress.track(doc, tracked, Content.ACHIEVEMENTS, Date.now());
     changed = changed || r.changed;
     unlocked.push(...r.fresh);
   }
@@ -165,12 +251,31 @@ function apply(command: Record<string, unknown>): boolean {
     return text;
   });
   selected = null;
+  if (state.terminal?.won && state.cfg.kind === "journey" && state.cfg.index && state.cfg.index >= doc.journey) {
+    doc.journey = state.cfg.index + 1;
+    changed = true;
+  }
   if (state.terminal) {
-    if (Progress.recordBest(doc, state.score.total)) changed = true;
-    postToLeaderboard(state.score.total);
+    if (state.cfg.kind !== "practice") {
+      if (Progress.recordBest(doc, state.score.total)) changed = true;
+      if (!previousMove) postToLeaderboard(state.score.total);
+    }
   }
   if (changed) persist();
   return true;
+}
+
+export function updateClock(): void {
+  if (state && !state.terminal && state.cfg.timeLimitSec && remainingSeconds() === 0) apply({ type: "expire" });
+}
+
+export function canUndo(): boolean { return previousMove !== null; }
+export function undoMove(): void {
+  if (!previousMove) return;
+  state = previousMove;
+  previousMove = null;
+  selected = null;
+  setStatus(() => T("Last move undone."));
 }
 
 /** Signed in only: post the finished run's score, and show the rank on the end card. */
@@ -210,16 +315,25 @@ export function deliver(): void {
   apply({ type: "deliver", at: selected });
 }
 
+/** Actions until the next tide, or null when this ruleset has no tide. */
+export function tideIn(): number | null { return state ? Rules.tideRemaining(state) : null; }
+
+/** 3 at or under par, 2 within a short overrun, 1 after that. */
+export function paceStars(moves: number, par: number): number { return Rules.paceStars(moves, par); }
+
 export function showHint(): void {
-  if (!state || state.terminal) return;
+  if (!state || state.terminal || !state.cfg.mechanics.hint) return;
   const h = Rules.hint(state);
   sfx("hint");
   setStatus(() => {
     if (!h) return T("No legal action is available.");
     if (h.type === "deliver") return T("Hint: deliver {item}.", { item: itemName(h.item) });
     const where = { r1: h.from.r + 1, c1: h.from.c + 1, r2: h.to.r + 1, c2: h.to.c + 1 };
-    return h.type === "merge" ? T("Hint: merge from row {r1}, column {c1} to row {r2}, column {c2}.", where)
-      : T("Hint: move from row {r1}, column {c1} to row {r2}, column {c2}.", where);
+    if (h.type === "merge") return T("Hint: merge from row {r1}, column {c1} to row {r2}, column {c2}.", where);
+    const n = tideIn();
+    if (n != null && h.why === "any") return T("Hint: tide in {n}, favoring unfinished jobs, move from row {r1}, column {c1} to row {r2}, column {c2}.", { n, ...where });
+    if (n != null) return T("Hint: move from row {r1}, column {c1} to row {r2}, column {c2}. Tide in {n}.", { n, ...where });
+    return T("Hint: move from row {r1}, column {c1} to row {r2}, column {c2}.", where);
   });
 }
 

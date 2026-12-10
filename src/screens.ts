@@ -56,7 +56,7 @@ function rich(label: string, template: string, vars: Record<string, string | num
   }, { style, spacing: 4, align: "center" });
 }
 
-interface Btn { id: string; text: string; secondary?: boolean; small?: boolean; kbd?: string; selected?: boolean; act: () => void }
+interface Btn { id: string; text: string; secondary?: boolean; small?: boolean; kbd?: string; selected?: boolean; disabled?: boolean; act: () => void }
 /** Buttons in rows that wrap at `width` (CSS flex-wrap), each activating `act`. */
 function buttons(label: string, list: Btn[], width: number, spacing: number, justify: ui.Align): void {
   const s = ui.preferences().scale;
@@ -79,7 +79,7 @@ function buttons(label: string, list: Btn[], width: number, spacing: number, jus
       for (const b of row) {
         const style = ["hs-btn", b.secondary ? "hs-btn.secondary" : null, b.small ? "hs-btn-small" : null, b.secondary ? "v-btn-secondary" : "v-btn"];
         const kbd = b.kbd;
-        const opts: ui.ButtonOptions = { ...(b.selected !== undefined ? { selected: b.selected } : {}) };
+        const opts: ui.ButtonOptions = { ...(b.disabled !== undefined ? { disabled: b.disabled } : {}), ...(b.selected !== undefined ? { selected: b.selected } : {}) };
         if (kbd) {
           opts.content = () => ui.row(`${b.id}-face`, () => {
             ui.label(b.text);
@@ -121,7 +121,71 @@ function signIn(): void {
 // -- The title screen -----------------------------------------------------------------
 let titleHeight = 0;
 let lastArtH = 0;
+let titlePage: "home" | "jobs" | "shed" = "home";
+
+function showTitlePage(page: typeof titlePage): void {
+  titlePage = page;
+  ui.setFocus(page === "home" ? "btn-start" : "btn-title");
+}
+
+function modePage(v: View): void {
+  const width = Math.min(560, v.w - 32);
+  const playStage = (stage: game.Stage): void => {
+    titlePage = "home";
+    game.startGame(stage);
+  };
+  const mode = (stage: game.Stage, name = T(stage.name)): Btn => ({ id: stage.id, text: name, secondary: true, act: () => playStage(stage) });
+  ui.column("repair-menu", () => {
+    ui.column("repair-menu-panel", () => {
+      buttons("repair-menu-back", [{ id: "btn-title", text: T("Back"), secondary: true, act: () => showTitlePage("home") }], width, 8, "start");
+      if (titlePage === "shed") {
+        shed(width);
+        return;
+      }
+      const day = game.utcDate();
+      const daily = game.Content.dailyConfig(day);
+      const rotating = [mode(daily, T("Today’s tide · {date}", { date: day })), mode(game.Content.SCORE_CHASE)];
+      if (game.finishJourney()) rotating.push(mode(game.Content.weeklyConfig(day)));
+      buttons("repair-menu-modes", rotating, width, 8, "start");
+      ui.heading(T("Practice repairs"));
+      buttons("repair-menu-practice", game.Content.PRACTICE.map((stage) => mode(stage)), width, 8, "start");
+      ui.heading(T("Hard jobs"));
+      buttons("repair-menu-hard", game.Content.CHALLENGES.map((stage) => mode(stage)), width, 8, "start");
+    }, { width, style: ["hs-panel", "v-panel"], padding: 16, spacing: 12 });
+  }, { width: v.w, padding: { top: 20, bottom: 20 }, align: "center" });
+}
+
+function shed(width: number): void {
+  const bits = game.fittingBits();
+  ui.heading(T("Pier shed"));
+  ui.widget(T("Pier shed"), {
+    role: "image", size: { width: Math.min(300, width - 32), height: 146 },
+    draw: (rect) => {
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2, s = rect.height / 146;
+      draw.rect(rect.x, rect.y, rect.width, rect.height, "#172638");
+      draw.rect(x - 62 * s, y - 22 * s, 124 * s, 73 * s, bits & 2 ? "#357f7f" : "#805639");
+      draw.line(x - 70 * s, y - 23 * s, x, y - 55 * s, "#d6a87d", 7 * s);
+      draw.line(x, y - 55 * s, x + 70 * s, y - 23 * s, "#d6a87d", 7 * s);
+      draw.rect(x - 15 * s, y + 4 * s, 30 * s, 47 * s, "#302329");
+      if (bits & 1) {
+        draw.circle(x - 38 * s, y + 5 * s, 12 * s, "#6d5238");
+        draw.rect(x - 42 * s, y, 8 * s, 10 * s, "#ffdd7a");
+      }
+      if (bits & 4) {
+        draw.circle(x + 38 * s, y + 18 * s, 12 * s, "#d8ae71");
+        draw.circle(x + 38 * s, y + 18 * s, 6 * s, bits & 2 ? "#357f7f" : "#805639");
+      }
+      draw.line(x - 77 * s, y + 53 * s, x + 77 * s, y + 53 * s, "#d6a87d", 4 * s);
+    },
+  });
+  const parts: [number, string, string][] = [[1, "Hang a lamp", "Lamp hung"], [2, "Paint the shed", "Shed painted"], [4, "Hang a rope coil", "Rope coil hung"]];
+  buttons("shed-fittings", parts.map(([bit, action, installed]) => ({
+    id: `fitting-${bit}`, text: T(bits & bit ? installed : action), disabled: !!(bits & bit), act: () => game.installFitting(bit),
+  })), width - 32, 8, "start");
+}
+
 function titleScreen(v: View): void {
+  if (titlePage !== "home") { modePage(v); return; }
   const best = game.bestScore();
   const compact = v.narrow || v.short;
   const padV = v.short ? 10 : v.narrow ? 24 : 48, padH = v.narrow || v.short ? 16 : 24;
@@ -147,7 +211,9 @@ function titleScreen(v: View): void {
       ui.style(__l10nStyle("hs-tagline")).paragraph(T("Merge tool chains, repair the coast, and reveal stories around Brinemist Quay."), Math.min(inner, 42 * 18));
       if (best) rich("best", T("Best score {score}"), { score: best }, ["hs-best"]);
       playerChip();
-      const list: Btn[] = [{ id: "btn-start", text: T("Play"), act: game.startGame }];
+      const list: Btn[] = [{ id: "btn-start", text: T(game.journeyIndex() && !game.finishJourney() ? "Continue repairs" : "Play"), act: game.continueJourney }];
+      list.push({ id: "btn-jobs", text: T("Repair board"), secondary: true, act: () => showTitlePage("jobs") });
+      if (game.journeyIndex()) list.push({ id: "btn-shed", text: T("Pier shed"), secondary: true, act: () => showTitlePage("shed") });
       list.push({ id: "btn-settings", text: T("Settings"), secondary: true, act: openMenu });
       if (player()) list.push({ id: "btn-invite", text: A("invite"), secondary: true, act: () => toast(copyInvite()) });
       else list.push({ id: "btn-signin", text: A("signIn"), secondary: true, act: signIn });
@@ -177,12 +243,26 @@ function leaderboard(width: number): void {
 function header(v: View, width: number): void {
   const st = game.state!;
   const tools = (): void => { ui.row("header-tools", () => {
-    rich("score", T("Moves {moves} · Score {score}"), { moves: st.moves, score: st.score.total }, ["hs-score", "v-chip"]);
-    if (ui.style(__l10nStyle("hs-btn"), __l10nStyle("hs-btn.secondary"), __l10nStyle("hs-btn-small"), __l10nStyle("v-btn-secondary")).id("btn-settings").button(T("Settings"))) __l10nOptions();
+    rich("score", T(st.cfg.moveLimit ? "Moves {moves}/{limit} · Score {score}" : "Moves {moves} · Score {score}"), { moves: st.moves, limit: st.cfg.moveLimit, score: st.score.total }, ["hs-score", "v-chip"]);
+    // The results dialog is modal, so this control is omitted while it is open
+    // and the card draws its own Settings button.
+    if (!st.terminal && ui.style(__l10nStyle("hs-btn"), __l10nStyle("hs-btn.secondary"), __l10nStyle("hs-btn-small"), __l10nStyle("v-btn-secondary")).id("btn-settings").button(T("Settings"))) __l10nOptions();
   }, { spacing: 8, align: "center" }); };
   const titles = (): void => { ui.column("header-titles", () => {
     ui.style(__l10nStyle("hs-header-title"), __l10nStyle("v-title"), __l10nStyle("v-on-scene"), __l10nStyle(v.short && { text: { size: 16 } })).label("Harbor Stories");
-    if (st.cfg.name) ui.style(__l10nStyle("hs-header-sub"), __l10nStyle("v-on-scene")).label(T(st.cfg.name));
+    const stageName = st.cfg.date ? T("Daily {date}", { date: st.cfg.date }) : T(st.cfg.name);
+    ui.style(__l10nStyle("hs-header-sub"), __l10nStyle("v-on-scene")).label(stageName);
+    // Chapter is shown from repair 1 (index 0). Hiding it until index 1
+    // dropped the board by one line, about 21 px, on the second repair.
+    const chapter = typeof st.cfg.chapter === "number" ? game.Content.CHAPTER_NAMES[st.cfg.chapter] : undefined;
+    if (chapter) ui.id("district").label(T(chapter));
+    const pace = paceLine(st);
+    if (pace) ui.id("pace").label(pace, st.streak >= 2 ? { weight: "700", color: "#ffb84d" } : { color: "#9aa7bd" });
+    if (st.cfg.timeLimitSec) {
+      const seconds = game.remainingSeconds();
+      ui.id("time-left").label(T("Time left {time}", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` }));
+    }
+    if (st.cfg.kind === "score") ui.id("salvage-wave").label(T("Salvage wave {wave}", { wave: st.endlessRound }));
   }, { spacing: 2 }); };
   if (v.narrow) {
     ui.column("header", () => {
@@ -200,15 +280,62 @@ function header(v: View, width: number): void {
   }
 }
 
+const RESIDENT_COATS: Record<string, string> = { "Old Tob": "#a27b53", Wren: "#428387", Sela: "#a75842", Maren: "#52698b" };
+
+/** Tide countdown, par stars and the combo, one line so the header does not grow mid-repair. */
+function paceLine(st: game.GameState): string {
+  const n = game.tideIn();
+  const combo = st.streak > 0 ? `x${st.streak}` : "-";
+  const par = st.cfg.par?.moves ?? 0;
+  if (n != null && par > 0) {
+    const stars = game.paceStars(st.moves, par);
+    return T("Tide {n} · Par {par} · Stars {stars}/3 · Combo {combo}", { n, par, stars, combo });
+  }
+  if (n != null) return T("Tide {n} · Combo {combo}", { n, combo });
+  if (par > 0) return T("Par {par} · Stars {stars}/3 · Combo {combo}", { par, stars: game.paceStars(st.moves, par), combo });
+  if (st.streak > 0) return T("Combo {combo}", { combo });
+  return "";
+}
+
+function residentOnDock(name: string, size: number): void {
+  ui.widget(T(name), {
+    role: "image", size: { width: size, height: size },
+    draw: (rect) => {
+      const x = rect.x + rect.width * 0.5, y = rect.y, s = rect.width / 48;
+      draw.rect(x - 23 * s, y + 36 * s, 46 * s, 10 * s, "#5d4739");
+      draw.line(x - 23 * s, y + 39 * s, x + 23 * s, y + 39 * s, "#ae835a", s);
+      draw.line(x - 18 * s, y + 26 * s, x - 18 * s, y + 36 * s, "#916c4c", 3 * s);
+      draw.line(x + 18 * s, y + 26 * s, x + 18 * s, y + 36 * s, "#916c4c", 3 * s);
+      draw.line(x - 21 * s, y + 27 * s, x + 21 * s, y + 27 * s, "#ad8057", 2 * s);
+      draw.rect(x - 6 * s, y + 28 * s, 4 * s, 12 * s, "#252936");
+      draw.rect(x + 2 * s, y + 28 * s, 4 * s, 12 * s, "#252936");
+      draw.circle(x, y + 23 * s, 8 * s, RESIDENT_COATS[name] ?? "#7b7466");
+      draw.circle(x, y + 13 * s, 5 * s, name === "Sela" ? "#b37651" : "#ddab83");
+      draw.rect(x - 6 * s, y + 8 * s, 12 * s, 3 * s, "#293142");
+      draw.rect(x - 4 * s, y + 6 * s, 8 * s, 3 * s, "#293142");
+    },
+  });
+}
+
 function tasks(width: number, v: View): void {
   const st = game.state!;
+  const residents = new Set<string>();
   ui.column("tasks", () => {
     st.tasks.forEach((task, i) => {
       const reqs = task.reqs.map((req, k) => `${game.itemLabel(req.chain, req.tier)} ${task.got[k]}/${req.count}`).join(" · ");
-      ui.style(__l10nStyle("hs-task"), __l10nStyle("v-task"), __l10nStyle(task.done && "hs-task.done"), __l10nStyle(task.done && "v-task-done")).column(`task-${i}`, () => {
-        ui.style(__l10nStyle("hs-task-name"), __l10nStyle(v.short && { text: { size: 13 } })).id(`task-${i}-name`).paragraph(T(task.label), width - 26);
-        ui.style(__l10nStyle("hs-task-reqs"), __l10nStyle(v.short && { text: { size: 12 } })).id(`task-${i}-reqs`).paragraph(reqs, width - 26);
-      }, { width, padding: v.short ? { top: 5, bottom: 5, start: 8, end: 8 } : 10, spacing: v.short ? 2 : 4 });
+      const portrait = task.resident && !task.done && !residents.has(task.resident) ? task.resident : undefined;
+      const portraitSize = v.short ? 32 : 42;
+      if (portrait) residents.add(portrait);
+      const textWidth = width - 26 - (portrait ? portraitSize + 8 : 0);
+      ui.style(__l10nStyle("hs-task"), __l10nStyle("v-task"), __l10nStyle(task.done && "hs-task.done"), __l10nStyle(task.done && "v-task-done")).row(`task-${i}`, () => {
+        if (portrait) residentOnDock(portrait, portraitSize);
+        ui.column(`task-${i}-text`, () => {
+          if (task.resident) ui.id(`task-${i}-resident`).label(T(task.resident), { weight: "700" });
+          const label = task.wave === undefined ? T(task.label) : T("Harbor commission {wave}.{order}", { wave: task.wave, order: task.order ?? 1 });
+          ui.style(__l10nStyle("hs-task-name"), __l10nStyle(v.short && { text: { size: 13 } })).id(`task-${i}-name`).paragraph(label, textWidth);
+          ui.style(__l10nStyle("hs-task-reqs"), __l10nStyle(v.short && { text: { size: 12 } })).id(`task-${i}-reqs`).paragraph(reqs, textWidth);
+        }, { spacing: v.short ? 2 : 4 });
+      }, { width, padding: v.short ? { top: 5, bottom: 5, start: 8, end: 8 } : 10, spacing: 8, align: "center" });
     });
   }, { spacing: v.short ? 4 : 10 });
 }
@@ -218,12 +345,15 @@ function actions(width: number, v: View): void {
   const kbd = (a: string): string | undefined => (v.narrow ? undefined : keyLabel(bindingLabel(a, "keyboard")) || undefined);
   const list: Btn[] = [
     { id: "btn-deliver", text: T("Deliver selected"), small: true, act: game.deliver },
-    { id: "btn-hint", text: T("Hint"), secondary: true, small: true, act: game.showHint },
-    { id: "btn-restart", text: T("Restart"), secondary: true, small: true, act: game.startGame },
+    { id: "btn-restart", text: T("Restart"), secondary: true, small: true, act: game.restartGame },
     { id: "btn-sound", text: muted ? T("Sound: off") : T("Sound: on"), secondary: true, small: true, selected: !muted, act: () => game.soundStatus(toggleMute()) },
+    { id: "btn-quit", text: T("Quit to title"), secondary: true, small: true, act: () => { leaveRound = true; } },
   ];
+  const mechanics = game.state!.cfg.mechanics;
+  if (mechanics.hint) list.splice(1, 0, { id: "btn-hint", text: T("Hint"), secondary: true, small: true, act: game.showHint });
+  if (mechanics.undo) list.splice(2, 0, { id: "btn-undo", text: T("Undo"), secondary: true, small: true, disabled: !game.canUndo(), act: game.undoMove });
   for (const b of list) {
-    const k = b.id === "btn-deliver" ? kbd("deliver") : b.id === "btn-hint" ? kbd("hint") : b.id === "btn-restart" ? kbd("restart") : undefined;
+    const k = b.id === "btn-deliver" ? kbd("deliver") : b.id === "btn-hint" ? kbd("hint") : b.id === "btn-restart" ? kbd("restart") : b.id === "btn-undo" ? kbd("undo") : undefined;
     if (k) b.kbd = k;
   }
   buttons("actions", list, width, v.short ? 4 : 8, "start");
@@ -368,27 +498,62 @@ function gameScreen(v: View): void {
   }, { width: v.w, align: "center" });
 }
 
-let wasTerminal = false;
+let leaveRound = false;
+let terminalFocus = "";
 function resultsCard(v: View): void {
   const st = game.state;
   const term = st?.terminal ?? null;
-  if (!st || !term) { wasTerminal = false; return; }
-  if (!wasTerminal) { ui.setFocus("btn-again"); wasTerminal = true; }
+  if (!st || !term) { terminalFocus = ""; return; }
+  const scene = term.won ? st.cfg.scene : undefined;
+  const focus = scene ? game.sceneReply === null ? "btn-choice-0" : "btn-continue" : "btn-again";
+  if (focus !== terminalFocus) { ui.setFocus(focus); terminalFocus = focus; }
   const width = Math.min(v.w * 0.92, 520);
   const inner = width - 40;
+  // Stars and the two bonuses sit above the scene. The scroll has to stay
+  // tall enough that both replies and Quit are on screen at 844 and 900 px;
+  // a shorter window still scrolls inside the card.
   const best = game.bestScore();
   const lb = game.leaderboardLine();
-  // The card's own heading sits under the illustration, as before; the
-  // dialog's title stays empty (its name for screen readers is the label).
-  ui.dialog(term.won ? T("Harbor restored!") : T("Round over"), "", true, () => {
-    ui.column("results-body", () => {
-      ui.widget("", { role: "image", size: { width: inner, height: Math.min(inner * 400 / 640, v.h * 0.34) }, style: ["hs-result-art", term.won ? "hs-result-won" : "hs-result-lost", "hs-fade-in"] });
-      ui.style(__l10nStyle("hs-terminal-title"), __l10nStyle("hs-wide")).heading(term.won ? T("Harbor restored!") : T("Round over"));
-      ui.style(__l10nStyle("hs-terminal-score"), __l10nStyle("hs-wide")).label(T("Score {score}", { score: st.score.total }));
-      if (best) ui.style(__l10nStyle("hs-best"), __l10nStyle("hs-wide")).label(T("Best {best}", { best }));
-      if (lb) ui.style(__l10nStyle("hs-lb-line")).id("lb-line").paragraph(lb, inner);
-      if (ui.style(__l10nStyle("hs-btn"), __l10nStyle("v-btn"), __l10nStyle("hs-wide")).id("btn-again").button(T("Play again"))) game.startGame();
-    }, { width: inner, spacing: 8, align: "stretch" });
+  const title = term.won ? T(st.cfg.index === 39 ? "Harbor restored!" : "Repair complete") : T("Round over");
+  const action = (id: string, text: string, act: () => void, secondary = false): void => {
+    const style = secondary ? "hs-btn.secondary" : "v-btn";
+    if (ui.style(__l10nStyle("hs-btn"), __l10nStyle(style), __l10nStyle("hs-wide")).id(id).button(T(text))) act();
+  };
+  ui.dialog(title, "", true, () => {
+    ui.scrollArea("results-scroll", { width: inner, height: Math.max(240, Math.min(v.h - 168, scene ? 560 : 400)) }, () => {
+      ui.column("results-body", () => {
+        if (!scene && !v.short) ui.widget("", { role: "image", size: { width: inner, height: Math.min(inner * 400 / 640, v.h * 0.24) }, style: ["hs-result-art", term.won ? "hs-result-won" : "hs-result-lost", "hs-fade-in"] });
+        ui.row("results-settings", () => {
+          ui.spacer();
+          if (ui.style(__l10nStyle("hs-btn"), __l10nStyle("hs-btn.secondary"), __l10nStyle("hs-btn-small")).id("btn-settings-result").button(T("Settings"))) __l10nOptions();
+        }, { width: inner, align: "center" });
+        ui.style(__l10nStyle("hs-terminal-title"), __l10nStyle("hs-wide")).heading(title);
+        ui.style(__l10nStyle("hs-terminal-score"), __l10nStyle("hs-wide")).label(T("Score {score}", { score: st.score.total }));
+        if (st.cfg.par?.moves) {
+          const stars = term.won ? game.paceStars(st.moves, st.cfg.par.moves) : 0;
+          ui.style(__l10nStyle("hs-terminal-score"), __l10nStyle("hs-wide")).id("stars").label(T("Stars {stars} of 3 · par {par} moves", { stars, par: st.cfg.par.moves }));
+        }
+        if (st.score.moveBonus > 0) ui.style(__l10nStyle("hs-best"), __l10nStyle("hs-wide")).label(T("Under-par bonus +{points}", { points: st.score.moveBonus }));
+        if (st.score.timeBonus > 0) ui.style(__l10nStyle("hs-best"), __l10nStyle("hs-wide")).label(T("Time bonus +{points}", { points: st.score.timeBonus }));
+        if (best && !scene) ui.style(__l10nStyle("hs-best"), __l10nStyle("hs-wide")).label(T("Best {best}", { best }));
+        if (lb) ui.style(__l10nStyle("hs-lb-line")).id("lb-line").paragraph(lb, inner);
+        if (scene) {
+          ui.heading(T(scene[0]));
+          if (game.sceneReply === null) {
+            ui.id("scene-line").paragraph(T(scene[1]), inner);
+            action("btn-choice-0", scene[2][0], () => game.chooseReply(0));
+            action("btn-choice-1", scene[3][0], () => game.chooseReply(1), true);
+          } else {
+            ui.id("scene-reply").paragraph(T(scene[game.sceneReply === 0 ? 2 : 3][1]), inner);
+            action("btn-continue", st.cfg.index === 39 ? "Return to title" : "Next repair", game.nextRepair);
+          }
+        } else {
+          action("btn-again", "Play again", game.restartGame);
+          if (game.canUndo()) action("btn-undo-result", "Undo", game.undoMove, true);
+        }
+        action("btn-return", "Quit to title", game.quitToTitle, true);
+      }, { width: inner, spacing: 8, align: "stretch" });
+    });
   });
 }
 
@@ -411,4 +576,5 @@ export function buildUi(dt: number): void {
     ui.widget("", { role: "none", size: { width: 0, height: 0 }, draw: () => drawSparks(dt, v.s) });
   });
   resultsCard(v);
+  if (leaveRound) { leaveRound = false; game.quitToTitle(); }
 }

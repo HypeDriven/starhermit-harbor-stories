@@ -33,9 +33,10 @@ onSessionEnded(() => toast(A("signedOut")));
 // The manifest's actions (players rebind them in the runtime's Options).
 onAction((e) => {
   if (!e.pressed || !game.state || ui.capturingKeys()) return;
-  if (e.action === "restart") { game.startGame(); return; }
+  if (e.action === "undo") { game.undoMove(); return; }
   if (game.state.terminal) return;
-  if (e.action === "deliver") game.deliver();
+  if (e.action === "restart") game.restartGame();
+  else if (e.action === "deliver") game.deliver();
   else if (e.action === "hint") game.showHint();
   else if (e.action === "clear") game.clearSelection();
 });
@@ -43,6 +44,7 @@ onAction((e) => {
 let dt = 0;
 onUpdate((delta) => {
   dt = delta;
+  game.updateClock();
   buildUi(dt);
 });
 onRender(__l10nRender(() => {

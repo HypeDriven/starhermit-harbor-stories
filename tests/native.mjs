@@ -8,7 +8,8 @@
 // or starhermit.exe from WSL); without it only the index check runs.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,10 +39,12 @@ try {
   else console.log('ok - starhermit check');
 } catch (e) { failed++; console.log(`not ok - starhermit check\n${(e.stderr || e.stdout || e.message).trim()}`); }
 for (const f of readdirSync(join(root, 'tests', 'native')).filter((n) => n.endsWith('.play')).sort()) {
+  const data = mkdtempSync(join(tmpdir(), 'harbor-play-'));
   try {
-    execFileSync(exe, ['.', '--render-check', '--no-motion-blur', '--guest', '--script', `tests/native/${f}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    execFileSync(exe, ['.', '--render-check', '--no-motion-blur', '--guest', '--script', `tests/native/${f}`], { cwd: root, env: { ...process.env, XDG_DATA_HOME: data }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     console.log(`ok - ${f}`);
   } catch (e) { failed++; console.log(`not ok - ${f}\n${(e.stderr || e.stdout || e.message).trim()}`); }
+  finally { rmSync(data, { recursive: true, force: true }); }
 }
 console.log(failed ? `NATIVE FAIL — ${failed} failed` : 'NATIVE PASS');
 process.exit(failed ? 1 : 0);

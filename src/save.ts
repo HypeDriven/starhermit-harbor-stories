@@ -17,6 +17,10 @@ export interface ProgressDoc {
   best: number;
   achievements: Record<string, number>;
   stats: Record<string, number>;
+  journey: number;
+  lamp: number;
+  fittingBits: number;
+  dailyWins: Record<string, true>;
 }
 interface ProgressApi {
   empty(): ProgressDoc;

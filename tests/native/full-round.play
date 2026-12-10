@@ -2,7 +2,7 @@
 # the pointer on the title, then the board by keyboard (a click focuses a
 # cell; arrows move from cell to cell, Enter plays it, D delivers), following
 # the rules engine's hint line (the stage is seeded, so the board is the same
-# every run). Then Play again starts a new round.
+# every run). Then choose where to send the lamp and inspect the next job.
 until 300 Play
 frames 10
 click Play
@@ -89,10 +89,15 @@ until 30 Merged into Rope Coil
 key Enter 2
 until 30 Rope Coil selected
 key KeyD 2
-until 60 Harbor restored!
-until 200 Play again
-frames 150
+until 60 A Lamp for the Fog
+until 60 Light the skiff landing
+click Light the skiff landing
+until 60 Wren carries the lamp down to the skiffs.
+until 60 Next repair
 save results
-click Play again
+click Next repair
 until 120 Restoration tasks
+expect Planks and Pegs
+expect Mark Wren’s safe berth
+expect Rope Coil 0/1
 expect Moves0

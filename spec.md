@@ -2,7 +2,7 @@
 
 **Status:** running spec. Present tense describes what the build does today; anything the design
 calls for but the code does not yet do is collected in §17.
-**Repo version:** `starhermit.txt` `version=1.0.0`, `contentVersion=1`, engine 1.55.0 (host API 1.55),
+**Repo version:** `starhermit.txt` `version=1.0.0`, `contentVersion=1`, engine 1.62.0 (host API 1.62),
 `js/content.js` `CONTENT_VERSION = 1`, `js/rules.js` `STATE_VERSION = 1`.
 
 ## 1. Overview
@@ -15,7 +15,7 @@ restoration jobs that bring a fog-bound harbor town back to life.
 | Genre | Single-screen merge puzzler with an authored task list |
 | Players | 1, local, offline after first load |
 | Session | 60–150 s per stage (the shipped stage wins in 8 hint-optimal moves; human play 15–25) |
-| Platforms | StarHermit engine 1.55.0 script game: natively in the StarHermit client and in desktop and mobile browsers (the engine's web runtime), portrait and landscape |
+| Platforms | StarHermit engine 1.62.0 script game: natively in the StarHermit client and in desktop and mobile browsers (the engine's web runtime), portrait and landscape |
 | Rendering | `starhermit:ui` board (a grid of cell widgets with painted glyphs and text labels) over a painted harbor backdrop (`starhermit:canvas` + `starhermit:draw`) and spark layer, switched by the runtime's graphics tier. No 3D scene. |
 | Audio | `starhermit:audio` clips on the runtime's effects and interface buses, 14 authored Opus one-shots plus a looped ambience bed |
 
@@ -62,7 +62,8 @@ neighborhood attached, playable one-handed on a phone or with the keyboard at a 
 5. **Hint (H)** is always available and names a concrete cell pair, so nobody can get stuck.
 
 **Session shape.** Read the task list → find or build the two items it names → deliver → win. The tide adds a
-supply every three actions, so the board never empties and never quite fills.
+supply every few actions, so the board never empties and never quite fills. The header counts down to that
+tide, shows the stage par as stars (3 / 2 / 1) and keeps the combo on screen.
 
 **The beat.** The moment a `deliver` empties a cell you have been fighting for, the task line ticks 0/1 → 1/1,
 the harbor bell rings twice, and the board suddenly has room again. Relief and tidiness, not triumph.
@@ -102,7 +103,8 @@ The state is deep-cloned; nothing mutates in place, and a rejected command retur
 5. Terminal check in order: **all tasks complete** (win, or in endless a new task wave), then `moveLimit`,
    then `timeLimitSec`.
 6. Tide: if not terminal and `tick % cfg.spawn.every === 0`, `spawnItems()` drops `cfg.spawn.per` tier-0
-   items on random empty cells (from round 3 of endless, an 18% chance of tier 1).
+   items on random empty cells (from round 3 of endless, an 18% chance of tier 1). `tideRemaining()` is
+   `every` on a fresh board and just after a spawn, otherwise `every - tick % every`. The header shows it.
 7. Jam check: `hasEscape()` — no empty cell, no adjacent mergeable pair, and nothing any task wants → lose
    with `harbor-locked`.
 8. Empty-board guard: if a delivery removed the last item, restock immediately so play cannot deadlock.
@@ -138,21 +140,25 @@ Separate `STREAM_DECOR` / `STREAM_AV` streams exist so cosmetic randomness can n
 
 ### Assists
 `hint(state)` returns the first of: a deliverable item → a merge that produces a tier a task wants → any merge
-→ a move that sets up a merge → any legal action, each tagged with a `why`. The UI renders it as
-"Hint: merge from row 2, column 3 to row 2, column 4." `cfg.mechanics.undo` exists in content data and
-`Rules` has no undo command; see §17.
+→ a move that sets up a merge → any legal action, each tagged with a `why`. The UI renders the recommended action.
+When that action is only a shuffle (`why === 'any'`) and a tide is scheduled, the line leads with how many
+actions remain and says the tide favors unfinished jobs. A setup move appends the same countdown. Undo restores the board, score, tide and random state from before the last move or merge. Delivery commits the move history. The clock keeps running.
+
+**Stars.** `paceStars(moves, par)` is 3 when `moves <= par`, 2 when `moves <= par + max(4, floor(par * 0.35))`,
+and 1 after that. The header shows that pace during the repair. A win keeps it; a loss shows 0. The under-par
+move bonus and the under-time bonus, when either is above zero, are named on the results card.
 
 ## 5. Modes and progression
 
-`js/content.js` ships the full content set; `src/game.ts` currently launches exactly one of it.
+Play opens the journey checkpoint. The repair board opens today’s tide, Endless Tide, the three practice presets and the six hard jobs.
 
 | Mode | Data | Exposed in the UI today |
 |---|---|---|
-| Journey | 40 stages in 5 chapters (The Old Pier, Boathouse Row, Market Steps, Seawall & Chapel, Lighthouse Point), boards 5×5 → 7×7, 3 → 6 chains, move limits from j06, time limits from j15, tier-3 targets from j18, a MASTERY stage every 8th | **Stage 1 only** — Play always starts `JOURNEY[0]` |
-| Challenge | 6 fixed rulesets (Tide Clock, Rope Burn, Cramped Jetty, Master's Order, Storm Surge, The Gauntlet) varying clock, move cap, board size and assists | No |
-| Practice | Casual / Apprentice / Expert presets, no limits, assists on | No |
-| Daily | `dailyConfig(dateStr)` — seed is `hashString('harborstories-daily-v1-' + date)`; board, chain count, start items, spawn rate, tasks and theme all rotate on `day % 7`; immutable for the UTC day | No |
-| Score chase | `SCORE_CHASE`, `endless: true` — completing all tasks rolls `regenerateTasks()` for a harder wave instead of ending; play until the board jams | No |
+| Journey | 40 stages in 5 chapters (The Old Pier, Boathouse Row, Market Steps, Seawall & Chapel, Lighthouse Point), boards 5×5 → 7×7, 3 → 6 chains, move limits from j06, time limits from j15, tier-3 targets from j18, a MASTERY stage every 8th | Play or Continue repairs |
+| Challenge | 6 fixed rulesets (Tide Clock, Rope Burn, Cramped Jetty, Master's Order, Storm Surge, The Gauntlet) varying clock, move cap, board size and assists | Yes |
+| Practice | Casual / Apprentice / Expert presets, no limits, assists on | Yes |
+| Daily | `dailyConfig(dateStr)` — seed is `hashString('harborstories-daily-v1-' + date)`; board, chain count, start items, spawn rate, tasks and theme all rotate on `day % 7`; immutable for the UTC day | Yes |
+| Score chase | `SCORE_CHASE`, `endless: true` — completing all tasks rolls `regenerateTasks()` for a harder wave instead of ending; play until the board jams. Hint is on, Undo is off | Yes |
 | Learn | 5 authored lessons (move → merge → deliver → tide/win → undo), each with a forced board layout | No |
 
 **Difficulty curve (journey).** Chapter 1 teaches one chain at a time on 5×5 with no limits; chapter 2 adds a
@@ -160,8 +166,9 @@ fifth chain and a wider board; chapter 3 introduces tier-3 targets (8 base suppl
 the sixth chain (brick) and 6×7 boards; chapter 5 combines a move limit, a clock and four simultaneous tasks
 in the finale, *The Beacon Lit*. Themes unlock by stars in the data (`unlockStars` 0/10/25/45/70).
 
-**Story.** `SCENES[i]` pairs each stage with a title, a scene line and two responses that change flavour text
-only — never rules, never score. The cast is Old Tob, Wren, Sela and the keeper Maren.
+**Story.** Each completed journey repair opens a scene with two replies. After First Light Repairs, directing the spare lamp to Wren’s skiff landing or the ferry steps changes the resident and required tool for the second task in Planks and Pegs. The choice and checkpoint survive restart. Active residents appear beside their dock tasks and acknowledge completed orders.
+
+**Pier shed and outlying coast.** The first repair unlocks the pier shed, where the player can hang a lamp, paint the siding and hang a rope coil. Completing Lighthouse Point unlocks a rotating assignment in one of three outlying locations. It changes Monday at 00:00 UTC. Endless Tide and the weekly coast let tools merge into a fifth form. Endless Tide offers Hint and does not offer Undo.
 
 ## 6. Controls and interaction
 
@@ -183,7 +190,7 @@ The game reads the manifest's **actions**, never keys; players rebind them in th
 Every cell is a focusable `ui.widget` (role toggle, announced pressed while selected) in a `ui.grid`, so the
 arrows and the D-pad move from cell to cell and Tab reaches every button in reading order. There is no drag,
 no multi-touch and no gesture requirement: every action is one or two discrete taps. Input is never locked —
-resolution is synchronous; after the game is terminal only Restart and Play again do anything.
+resolution is synchronous; after the game is terminal only Restart, Play again, the story replies, Quit and Settings do anything. Settings on the results card opens the same options panel as the header button, which is not drawn while the card is up (the card is a modal, so a control behind it would not take the press).
 
 **Feedback for every input.** Selection: accent border plus a 2 px ring (and a glow on tiers with Glow), the
 tool-pickup sound, and a status line naming the tool. Legal action: the status line with the result and the
@@ -208,17 +215,22 @@ graphics or interface-size change shows on the next frame with the round untouch
   in with StarHermit** (guest), then the high-score leaderboard's top 10 (signed in, when it has entries).
   The key art shrinks first (down to 30 % of the height) so Play stays above the fold on short windows; the
   page is centred vertically when it fits.
-- **Game, wide (> 700 logical px).** Header (title, stage name, Moves · Score pill, Settings, player chip)
+- **Game, wide (> 700 logical px).** Header (title, stage name, chapter from the first repair, the pace line
+  `Tide n · Par p · Stars s/3 · Combo xk`, Moves · Score pill, Settings, player chip)
   over a row of the task rail (0.7 : 2 share, at least 230 px) and the board panel (status line, then the
-  board, sized to `(window height − 210) × cols / rows`). Page max-width 1280 px, centred.
+  board, sized to `(window height − 210) × cols / rows`). Page max-width 1280 px, centred. The chapter line
+  is present on repair 1, so opening repair 2 does not shift the board.
 - **Game, narrow (≤ 700 px).** The header stacks, the board panel comes first at full width and the task rail
   below it; the tiles hide their names (still in the accessible name) and the glyph takes their room; the
   `<kbd>` hints are hidden.
 - **Short landscape (≤ 500 px tall).** Compact paddings and type, a 0.6 : 2 rail (at least 200 px) and the
   board sized to `height − 120`, so board, tasks and actions stay co-visible.
-- **Results card.** A modal `ui.dialog`: the win or lock-up illustration (at most 34 % of the height), the
-  headline (also the dialog's accessible name), Score, Best, the leaderboard line (signed in) and a
-  full-width **Play again**, focused when the card opens.
+- **Results card.** A modal `ui.dialog`: the win or lock-up illustration (at most 34 % of the height), a
+  **Settings** button, the headline (also the dialog's accessible name), Score, the star line when the
+  ruleset has a par, the under-par and time bonuses when they scored, Best, the leaderboard line (signed in)
+  and a full-width **Play again**, focused when the card opens. A story scene skips the illustration and
+  shows the line plus both replies. The card is tall enough that both replies and Quit stay on screen at
+  844 px and 900 px; a shorter window scrolls inside the card.
 - **Toast.** Invite copied / sign-out notices at the bottom centre for 3.5 s, also announced.
 
 The interface follows the player's interface size, text size, high contrast and reduced motion (F1 ›
@@ -362,7 +374,7 @@ at the rail's width, measured titles, so a 30 % longer German string reflows ins
 
 **Manifest.** `starhermit.txt`: `name`, `description`, `owner`, `server=score-script.js` (the leaderboard
 script), `version`, `contentVersion`, `cover`, `launch=index.html` (the engine's loader), `engine.api=1`,
-`engine.entry=src/main.ts`, `engine.version=1.55.0`, `engine.minor=55`,
+`engine.entry=src/main.ts`, `engine.version=1.62.0`, `engine.minor=62`,
 `engine.capabilities=platform,storage,clipboard`, the four actions `control.deliver=KeyD`, `control.hint=KeyH`,
 `control.restart=KeyR`, `control.clear=Escape` and their gamepad defaults (`North`, `West`, `Start`, `East`).
 
@@ -400,7 +412,7 @@ achievements.
 
 **One package, two runtimes.** The TypeScript in `src/` runs natively in the engine's interpreter (the
 StarHermit client) and in browsers in a worker of the engine's web runtime, which `index.html` (the loader
-`starhermit package --web` writes, pinning engine 1.55.0 on wiki.starhermit.com by hash) starts. The pure game
+`starhermit package --web` writes, pinning engine 1.62.0 on wiki.starhermit.com by hash) starts. The pure game
 logic stays classic scripts in `js/`, loaded with `loadClassic` and tested by Node as they ship.
 
 | Path | Responsibility |
@@ -492,38 +504,10 @@ Kimodo would produce assets with nowhere to live.
 
 ## 16. Known limitations
 
-1. Only journey stage 1 is reachable; the other 39 stages, all challenges, practice, daily, endless and the
-   tutorial exist as tested data with no UI entry point.
-2. Content without a UI entry point (stages 2–40, story scenes, challenges, chapter names, achievement
-   descriptions) has no translations yet; everything reachable in play is localized (§10).
-3. `score-script.js` only range-checks the submitted score (no replay validation).
-4. `Content.ACHIEVEMENTS` unlock locally into the progress document (announced in the status line) and are not
-   platform achievements (the score script declares none).
-5. `cfg.mechanics.undo` is set on most content and tutorial lesson 5 teaches undo, but the engine has no undo
-   command and the UI has no U key.
-6. The five theme palettes and the per-chain `colorHC` high-contrast values are unused.
-7. `resign` is fully implemented in the rules and has a clip, but no button or key triggers it.
-8. Story `SCENES` (40 authored scenes with two choices each) are never displayed.
-9. A guest's progress from the browser build (its `localStorage` on the old page) does not carry over: the
-   engine's storage is its own. Signed-in players' progress does (§12).
-10. The overlay has no additive blending, so the beam, halos, embers and sparks blend normally where the
-    browser build used `lighter`.
-11. No pause or help screen; the rules live entirely in the stage intro and the status line.
-
-## 17. Design intent not yet implemented
-
-- **Mode select.** A title-screen route into Journey (chapter/stage map with stars), Daily, Practice,
-  Challenge, Score Chase and Learn, driving the `content.js` configs that already exist and are unit-tested.
-- **Story scenes.** Show `SCENES[stage]` on stage completion with its two choices, flavour-only by design.
-- **Localization** of the unreachable content (stages 2–40, scenes, challenges) once it gets a UI entry point.
-- **StarHermit wiring:** done — launch-token scope (fragment read, 45-min refresh), cloud-saved progression,
-  idempotent local achievement unlocks for the ten declared keys (carried in the save doc). Still future:
-  `GET /api/v1/time` for the daily UTC boundary and a daily leaderboard validated server-side by replaying
-  the command log against `rules.js` (`hashState` is already the checksum); that validation must live in the Jint
-  game script (`score-script.js` today only range-checks).
-- **Undo** as a real command (`mechanics.undo`), with the U key and lesson 5's goal event.
-- **Theming:** drive the board's plank tint and cell colours from the active `THEMES` palette and offer the
-  `colorHC` high-contrast set as an accessibility option.
+- The five authored Learn lessons, theme palettes and per-chain high-contrast colours remain future work.
+- Newly reachable writing falls back to English when the selected language has no translated entry.
+- Leaderboard submissions use score range checks. Daily tasks use the device’s UTC date.
+- A guest’s legacy browser local storage and the engine’s save storage use different slots. Signed-in legacy cloud saves migrate.
 
 <!-- regional-localization:start -->
 
@@ -533,12 +517,20 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the WebGPU-only StarHermit 1.55.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+The game pins `engine.version=1.62.0` and `engine.minor=62`.
+
+Memory limits stay unset. On 1.62 the runtime derives `gpu_mib`, `mesh_mib`, `image_mib`, `heap_mib` and `instances` from the device and from the graphics level the budgets follow (`budgets().level`). Choosing a higher level in Options › Graphics changes samples, scale and shadows, not those budgets. The harbor sets neither `engine.limits.instances` nor the 1.61 ceilings: it draws no instanced meshes and stays inside the standing caps. It also sets no `engine.limits.at.<level>` line.
+
+Texture fitting stays on (`engine.textures.fit` is not `false`). At each graphics level, held to `budgets().level`, an image’s longer side is capped as it uploads (1,024 at quantum, 2,048 at atomic and molecular, whole from cellular). The title art is 1200×672, so only a phone-class quantum level drops a mip; painted canvases and the UI are not fitted. The game does not call `keepTextureSize`.
+
+`starhermit:runs`, `starhermit:rooms`, DataTexture region uploads, model residency and `starhermit:ui` search lists are unused. The board is a `starhermit:ui` grid over a painted backdrop, with no walls, rooms or glTF models.
+
+The runtime provides Auto and Custom in Options → Graphics. The harbor continues to size its 2D effects from the runtime’s active graphics level. Auto can use a platform performance recommendation when available, and Options → Online exposes the runtime’s performance sharing preference.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+On engine 1.59.0 and later (host API minor 59), slow devices get the engine's resolution and quality budget at the lowest graphics levels.

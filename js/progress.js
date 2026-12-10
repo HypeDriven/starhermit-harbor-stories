@@ -18,7 +18,7 @@
   function empty() {
     var stats = {};
     STAT_KEYS.forEach(function (k) { stats[k] = 0; });
-    return { v: 1, best: 0, achievements: {}, stats: stats };
+    return { v: 1, best: 0, achievements: {}, stats: stats, journey: 0, lamp: 0, fittingBits: 0, dailyWins: {} };
   }
 
   function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.floor(n) : 0; }
@@ -31,6 +31,14 @@
     var a = d.achievements && typeof d.achievements === 'object' ? d.achievements : {};
     Object.keys(a).forEach(function (k) { if (a[k]) out.achievements[k] = Number(a[k]) || 1; });
     STAT_KEYS.forEach(function (k) { out.stats[k] = num(d.stats[k]); });
+    out.journey = Math.min(40, num(d.journey));
+    out.lamp = d.lamp === 1 || d.lamp === 2 ? d.lamp : 0;
+    out.fittingBits = num(d.fittingBits) & 7;
+    if (d.dailyWins && typeof d.dailyWins === 'object') {
+      Object.keys(d.dailyWins).forEach(function (day) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day) && d.dailyWins[day] === true) out.dailyWins[day] = true;
+      });
+    }
     return out;
   }
 
@@ -45,7 +53,13 @@
     var x = normalize(a) || empty(), y = normalize(b) || empty();
     var out = empty();
     out.best = Math.max(x.best, y.best);
+    out.journey = Math.max(x.journey, y.journey);
+    // A conflict from two offline first choices converges to one route on both devices.
+    out.lamp = x.lamp && y.lamp ? Math.min(x.lamp, y.lamp) : x.lamp || y.lamp;
+    out.fittingBits = x.fittingBits | y.fittingBits;
+    out.dailyWins = Object.assign({}, x.dailyWins, y.dailyWins);
     STAT_KEYS.forEach(function (k) { out.stats[k] = Math.max(x.stats[k], y.stats[k]); });
+    out.stats.dailiesDone = Math.max(out.stats.dailiesDone, Object.keys(out.dailyWins).length);
     [x.achievements, y.achievements].forEach(function (src) {
       Object.keys(src).forEach(function (k) {
         out.achievements[k] = out.achievements[k] ? Math.min(out.achievements[k], src[k]) : src[k];
@@ -90,7 +104,11 @@
       changed = true;
     } else if (event.type === 'win') {
       s.repairs++;
-      s.stagesDone++;
+      if (event.kind === 'journey') s.stagesDone = Math.max(s.stagesDone, event.stage + 1);
+      if (event.date && !doc.dailyWins[event.date]) {
+        doc.dailyWins[event.date] = true;
+        s.dailiesDone = Math.max(s.dailiesDone, Object.keys(doc.dailyWins).length);
+      }
       changed = true;
     }
     var fresh = evaluate(doc, achievements, now);

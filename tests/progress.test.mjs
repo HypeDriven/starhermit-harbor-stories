@@ -52,3 +52,14 @@ test('the best score only goes up', () => {
   assert.equal(P.recordBest(doc, 80), false);
   assert.equal(doc.best, 120);
 });
+
+test('the checkpoint, lamp choice, and shed survive a cloud merge', () => {
+  const a = { ...P.empty(), journey: 2, lamp: 2, fittingBits: 1, dailyWins: { '2026-12-02': true } };
+  const b = { ...P.empty(), journey: 1, lamp: 1, fittingBits: 2, dailyWins: { '2026-12-03': true } };
+  const saved = P.merge(a, b);
+  assert.equal(saved.journey, 2);
+  assert.equal(saved.lamp, 1);
+  assert.equal(saved.fittingBits, 3);
+  assert.equal(saved.stats.dailiesDone, 2);
+  assert.deepEqual(saved, P.merge(b, a));
+});

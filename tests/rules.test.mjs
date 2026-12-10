@@ -169,6 +169,53 @@ test('endless rulesets roll a new task wave instead of ending', () => {
   assert.ok(s.tasks.every((t) => !t.done && /^Harbor commission 2\./.test(t.label)));
 });
 
+test('the pier lamp decision changes the next job and the resident answers on delivery', () => {
+  for (const [choice, resident, chain] of [[1, 'Wren', 'rope'], [2, 'Old Tob', 'lantern']]) {
+    const cfg = Content.journeyStage(1, choice);
+    const state = Rules.createGame({ ...cfg, startItems: 0 });
+    assert.equal(state.tasks[1].resident, resident);
+    assert.equal(state.tasks[1].reqs[0].chain, chain);
+    put(state, 0, 0, chain, 1);
+    const delivery = Rules.applyCommand(state, { type: 'deliver', at: { r: 0, c: 0 } });
+    assert.ok(delivery.state.tasks[1].done);
+    assert.ok(delivery.events.some((event) => event.type === 'resident' && event.reply.startsWith(`${resident}:`)));
+  }
+});
+
+test('a challenge can expire without a board move and salvage can merge beyond tier three', () => {
+  const timed = Rules.createGame(Content.CHALLENGES[0]);
+  assert.equal(Rules.applyCommand(timed, { type: 'expire', atMs: 89999 }).ok, false);
+  const expired = Rules.applyCommand(timed, { type: 'expire', atMs: 90000 }).state;
+  assert.equal(expired.terminal.reason, 'time-up');
+  assert.equal(expired.moves, 0);
+  const salvage = Rules.createGame({ ...Content.SCORE_CHASE, startItems: 0 });
+  put(put(salvage, 0, 0, 'hammer', 3), 0, 1, 'hammer', 3);
+  const merge = Rules.applyCommand(salvage, { type: 'merge', from: { r: 0, c: 0 }, to: { r: 0, c: 1 } });
+  assert.equal(merge.state.board[0][1].t, 4);
+  assert.equal(merge.state.score.total, 280);
+});
+
+test('coast assignments rotate at the Monday UTC boundary', () => {
+  assert.equal(Content.weeklyConfig('2026-12-01').id, Content.weeklyConfig('2026-12-06').id);
+  assert.notEqual(Content.weeklyConfig('2026-12-06').name, Content.weeklyConfig('2026-12-07').name);
+});
+
+test('the tide countdown and star pace are visible from the first repair', () => {
+  const fresh = Rules.createGame(Content.JOURNEY[0]);
+  assert.equal(fresh.cfg.spawn.every, 3);
+  assert.equal(Rules.tideRemaining(fresh), 3);
+  assert.equal(Rules.paceStars(0, fresh.cfg.par.moves), 3);
+  const once = Rules.applyCommand(fresh, Rules.hint(fresh).type === 'deliver'
+    ? { type: 'deliver', at: Rules.hint(fresh).at }
+    : { type: Rules.hint(fresh).type, from: Rules.hint(fresh).from, to: Rules.hint(fresh).to }).state;
+  assert.equal(Rules.tideRemaining(once), 2);
+  assert.equal(Rules.paceStars(14, 14), 3);
+  assert.equal(Rules.paceStars(15, 14), 2);
+  assert.equal(Rules.paceStars(19, 14), 1);
+  assert.equal(Rules.paceStars(8, 14), 3);
+  assert.equal(Rules.tideRemaining({ cfg: { spawn: null }, tick: 4 }), null);
+});
+
 test('hint prefers deliver, then a needed merge, and always returns a legal action', () => {
   let s = put(put(Rules.createGame(emptyCfg()), 0, 0, 'hammer', 1), 2, 2, 'rope', 0);
   put(s, 2, 3, 'rope', 0);

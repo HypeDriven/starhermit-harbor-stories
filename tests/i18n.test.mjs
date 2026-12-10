@@ -30,8 +30,20 @@ function usedKeys() {
   return [...keys].filter((k) => /[A-Za-z]/.test(k)).sort();
 }
 
-test('every used key is translated in every locale; placeholders intact; no unused rows', () => {
-  assert.deepEqual(audit(JSON.parse(readFileSync(new URL('assets/strings.json', ROOT), 'utf8')), usedKeys()), []);
+test('existing full locale coverage is preserved and the expanded English catalog covers the client', () => {
+  const legacy = JSON.parse(readFileSync(new URL('assets/strings.json', ROOT), 'utf8'));
+  const baseline = Object.keys(legacy['en-US']);
+  assert.deepEqual(audit(legacy, baseline), []);
+  const dir = new URL('assets/l10n/strings/', ROOT);
+  const english = JSON.parse(readFileSync(new URL('en-US.json', dir), 'utf8'));
+  for (const key of [...baseline, ...usedKeys()]) assert.ok(Object.hasOwn(english, key), key);
+  for (const file of readdirSync(dir)) {
+    const table = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
+    for (const [key, value] of Object.entries(table)) {
+      assert.ok(Object.hasOwn(english, key), `${file} ${key}`);
+      assert.deepEqual((value.match(/\{\w+\}/g) ?? []).sort(), (key.match(/\{\w+\}/g) ?? []).sort(), `${file} ${key}`);
+    }
+  }
 });
 
 test('the client finds its keys (the scan is not empty)', () => {

@@ -18,17 +18,17 @@
   var CHAIN_ORDER = ['hammer', 'rope', 'lantern', 'brush', 'net', 'brick'];
   var CHAINS = {
     hammer:  { label: 'Hammer',  icon: '\u{1F528}', color: 0xc96a3d, colorHC: 0xe4572e,
-               tiers: ['Mallet', 'Claw Hammer', 'Sledge', 'Forge Hammer'] },
+               tiers: ['Mallet', 'Claw Hammer', 'Sledge', 'Forge Hammer', 'Shipwright’s Hammer'] },
     rope:    { label: 'Rope',    icon: '\u{1FAA2}', color: 0xd9b06a, colorHC: 0xb7791f,
-               tiers: ['Twine', 'Rope Coil', 'Mooring Line', 'Anchor Cable'] },
+               tiers: ['Twine', 'Rope Coil', 'Mooring Line', 'Anchor Cable', 'Deepwater Hawser'] },
     lantern: { label: 'Lantern', icon: '\u{1F3EE}', color: 0xe8c46a, colorHC: 0xf5d90a,
-               tiers: ['Candle Lamp', 'Pier Lantern', 'Storm Lantern', 'Harbor Beacon'] },
+               tiers: ['Candle Lamp', 'Pier Lantern', 'Storm Lantern', 'Harbor Beacon', 'Channel Light'] },
     brush:   { label: 'Brush',   icon: '\u{1F58C}', color: 0x5b7fb8, colorHC: 0x2e6fe4,
-               tiers: ['Chip Brush', 'Paintbrush', 'Wide Roller', 'Mural Kit'] },
+               tiers: ['Chip Brush', 'Paintbrush', 'Wide Roller', 'Mural Kit', 'Signwriter’s Chest'] },
     net:     { label: 'Net',     icon: '\u{1F3A3}', color: 0x5d9c59, colorHC: 0x17a398,
-               tiers: ['Hand Net', 'Cast Net', 'Trawl Net', 'Harbor Seine'] },
+               tiers: ['Hand Net', 'Cast Net', 'Trawl Net', 'Harbor Seine', 'Breakwater Net'] },
     brick:   { label: 'Brick',   icon: '\u{1F9F1}', color: 0xb85450, colorHC: 0xc62828,
-               tiers: ['Loose Brick', 'Paver Stack', 'Stone Block', 'Harbor Keystone'] }
+               tiers: ['Loose Brick', 'Paver Stack', 'Stone Block', 'Harbor Keystone', 'Caisson Block'] }
   };
   function itemLabel(chain, tier) {
     var ch = CHAINS[chain];
@@ -88,7 +88,7 @@
       [['Rig the storm lamps',[[2,2,1]]],['Brace the shutters',[[0,1,2]]],['Bundle kindling',[[3,1,1]]]],
       0,0,30,300,0,''],
     ['j08','Pier Reopening',       208,[5,5],4,10,[2,1],
-      [[' ceremonial arch',[[0,2,1],[1,2,1]]],['Light the gateway',[[2,1,2]]]],
+      [['Build the ceremonial arch',[[0,2,1],[1,2,1]]],['Light the gateway',[[2,1,2]]]],
       34,0,28,280,0,'MASTERY: the whole pier job at once.'],
 
     // Chapter 2 — Boathouse Row (adds net)
@@ -200,6 +200,7 @@
     var tasks = row[7].map(function (t) {
       return {
         label: t[0].replace(/^\s+/, ''),
+        resident: CHAPTER_RESIDENTS[Math.floor(idx / 8)],
         reqs: t[1].map(function (r) { return { chain: CHAIN_ORDER[r[0]], tier: r[1], count: r[2] }; })
       };
     });
@@ -224,14 +225,15 @@
   }
 
   var CHAPTER_NAMES = ['The Old Pier', 'Boathouse Row', 'Market Steps', 'Seawall & Chapel', 'Lighthouse Point'];
+  var CHAPTER_RESIDENTS = ['Old Tob', 'Wren', 'Sela', 'Old Tob', 'Maren'];
 
   // ---------- story scenes ----------
   // One short scene per journey stage, revealed on completion.
   // [title, line, [choiceA, replyA], [choiceB, replyB]]
   var SCENES = [
-    ['First Light', 'Old Tob runs a thumb along the new planks. "Holds. The quay remembers your hands already."',
-      ['Ask about the pier', '"My grandfather laid these piles. You\u2019re walking on his patience."'],
-      ['Ask about Tob', '"Just a man who refuses to let the sea win an argument."']],
+    ['A Lamp for the Fog', 'Old Tob has one spare lamp. Wren needs it for the skiff landing, but the night ferrymen are waiting at the steps. Only one crew can work after dark tonight.',
+      ['Light the skiff landing', 'Wren carries the lamp down to the skiffs. She will need a Rope Coil to mark the safe berth.'],
+      ['Light the ferry steps', 'The ferry crew hangs the lamp over the steps. Old Tob will need a Pier Lantern for the other end of the crossing.']],
     ['Pegs', 'A gull steals a peg and thinks better of it. Tob laughs for the first time in years.',
       ['Laugh with him', 'He wipes his eye. "Good. The harbor needed a laugh today."'],
       ['Chase the gull', 'It drops the peg at your feet, offended. Tob approves.']],
@@ -357,16 +359,16 @@
       board: { rows: 5, cols: 5 }, chains: CHAIN_ORDER.slice(0, 4), maxTier: 3,
       startItems: 8, spawn: { every: 3, per: 1 },
       tasks: [ { label: 'Repairs before dark', reqs: [ { chain: 'hammer', tier: 2, count: 1 }, { chain: 'lantern', tier: 1, count: 2 } ] } ],
-      moveLimit: 0, timeLimitSec: 150, par: { moves: 26, timeSec: 140 },
+      moveLimit: 0, timeLimitSec: 90, par: { moves: 26, timeSec: 80 },
       mechanics: { undo: false, hint: true }, endless: false, theme: 'golden-hour',
       intro: 'Ninety seconds of light left. No undo.' },
     { id: 'c2', name: 'Rope Burn',        seed: 602, kind: 'challenge',
       board: { rows: 5, cols: 5 }, chains: CHAIN_ORDER.slice(0, 4), maxTier: 3,
       startItems: 8, spawn: { every: 3, per: 1 },
       tasks: [ { label: 'The rigger\u2019s list', reqs: [ { chain: 'rope', tier: 2, count: 2 }, { chain: 'hammer', tier: 1, count: 1 } ] } ],
-      moveLimit: 22, timeLimitSec: 0, par: { moves: 19, timeSec: 200 },
+      moveLimit: 22, timeLimitSec: 120, par: { moves: 19, timeSec: 105 },
       mechanics: { undo: false, hint: true }, endless: false, theme: 'dawn-mist',
-      intro: 'Twenty-two moves. Waste nothing.' },
+      intro: 'Twenty-two moves and two minutes. Waste nothing.' },
     { id: 'c3', name: 'Cramped Jetty',    seed: 603, kind: 'challenge',
       board: { rows: 4, cols: 4 }, chains: CHAIN_ORDER.slice(0, 3), maxTier: 3,
       startItems: 6, spawn: { every: 2, per: 1 },
@@ -382,7 +384,7 @@
       mechanics: { undo: false, hint: false }, endless: false, theme: 'stormwatch',
       intro: 'Two tier-3 masterworks. No assists.' },
     { id: 'c5', name: 'Storm Surge',      seed: 605, kind: 'challenge',
-      board: { rows: 5, cols: 5 }, chains: CHAIN_ORDER.slice(0, 4), maxTier: 3,
+      board: { rows: 5, cols: 5 }, chains: CHAIN_ORDER.slice(0, 5), maxTier: 3,
       startItems: 7, spawn: { every: 1, per: 1 },
       tasks: [ { label: 'Hold the jetty', reqs: [ { chain: 'net', tier: 2, count: 1 }, { chain: 'rope', tier: 2, count: 1 } ] } ],
       moveLimit: 0, timeLimitSec: 0, par: { moves: 30, timeSec: 300 },
@@ -421,17 +423,17 @@
                { label: 'Wall works', reqs: [ { chain: 'brick', tier: 2, count: 2 } ] } ],
       moveLimit: 0, timeLimitSec: 0, par: { moves: 40, timeSec: 420 },
       mechanics: { undo: true, hint: true }, endless: false }
-  ].map(function (p) { p.version = CONTENT_VERSION; p.kind = 'practice'; return p; });
+  ].map(function (p, i) { p.version = CONTENT_VERSION; p.kind = 'practice'; p.seed = 320 + i; return p; });
 
   // ---------- score chase ruleset (endless) ----------
   var SCORE_CHASE = {
     id: 'score-std', version: CONTENT_VERSION, kind: 'score', name: 'Endless Tide',
-    board: { rows: 6, cols: 6 }, chains: CHAIN_ORDER.slice(0, 5), maxTier: 3,
+    board: { rows: 6, cols: 6 }, chains: CHAIN_ORDER.slice(0, 5), maxTier: 4,
     startItems: 9, spawn: { every: 2, per: 1 },
     tasks: [ { label: 'Harbor commission 1.1', reqs: [ { chain: 'hammer', tier: 1, count: 1 } ] },
              { label: 'Harbor commission 1.2', reqs: [ { chain: 'lantern', tier: 1, count: 1 } ] } ],
     moveLimit: 0, timeLimitSec: 0, par: null,
-    mechanics: { undo: false, hint: false }, endless: true, theme: 'golden-hour',
+    mechanics: { undo: false, hint: true }, endless: true, theme: 'golden-hour',
     intro: 'Commissions never stop. Play until the board jams solid.'
   };
 
@@ -532,6 +534,43 @@
 
   var JOURNEY = J.map(function (row, i) { return expandLevel(row, i); });
 
+  function journeyStage(index, decision) {
+    var stage = JOURNEY[index];
+    if (index !== 1 || !decision) return stage;
+    var ferry = decision === 2;
+    return Object.assign({}, stage, {
+      intro: ferry ? 'The ferry crew is working under your lamp. Tob needs light at the far steps.'
+        : 'The skiff crew is working under your lamp. Wren needs a line to mark the safe berth.',
+      tasks: [stage.tasks[0], {
+        label: ferry ? 'Light the far ferry steps' : 'Mark Wren’s safe berth',
+        resident: ferry ? 'Old Tob' : 'Wren',
+        reply: ferry ? 'Old Tob: Now the ferrymen can see both ends of the crossing.' : 'Wren: Now the skiffs know exactly where to tie up.',
+        reqs: [{ chain: ferry ? 'lantern' : 'rope', tier: 1, count: 1 }]
+      }]
+    });
+  }
+
+  function weeklyConfig(date) {
+    var day = Math.floor(Date.parse(date + 'T00:00:00Z') / 86400000);
+    var week = Math.floor((day + 3) / 7);
+    var locations = [
+      ['Glasswater Inlet', 'Light the outer channel', 'lantern', 'Secure the sounding line', 'rope'],
+      ['Kittiwake Reach', 'Mend the cliff nets', 'net', 'Mark the refuge door', 'brush'],
+      ['Saltmere Point', 'Set the tide gauge', 'brick', 'Rebuild the weather vane', 'hammer']
+    ];
+    var place = locations[((week % locations.length) + locations.length) % locations.length];
+    return {
+      id: 'weekly-' + week, version: CONTENT_VERSION, kind: 'weekly', name: place[0],
+      seed: RNG.hashString('harborstories-weekly-v' + CONTENT_VERSION + '-' + week),
+      board: { rows: 6, cols: 7 }, chains: CHAIN_ORDER, maxTier: 4,
+      startItems: 13, spawn: { every: 2, per: 1 },
+      tasks: [{ label: place[1], reqs: [{ chain: place[2], tier: 3, count: 1 }] },
+              { label: place[3], reqs: [{ chain: place[4], tier: 2, count: 1 }] }],
+      moveLimit: 56, timeLimitSec: 0, mechanics: { undo: true, hint: true },
+      intro: 'A new coast repair arrives every Monday (UTC).'
+    };
+  }
+
   return {
     CONTENT_VERSION: CONTENT_VERSION,
     CHAINS: CHAINS,
@@ -545,6 +584,8 @@
     SCORE_CHASE: SCORE_CHASE,
     ACHIEVEMENTS: ACHIEVEMENTS,
     itemLabel: itemLabel,
+    journeyStage: journeyStage,
+    weeklyConfig: weeklyConfig,
     dailyConfig: dailyConfig,
     utcDateString: utcDateString,
     tutorialLessons: tutorialLessons
