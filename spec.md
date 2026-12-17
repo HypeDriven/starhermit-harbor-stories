@@ -2,7 +2,7 @@
 
 **Status:** running spec. Present tense describes what the build does today; anything the design
 calls for but the code does not yet do is collected in §17.
-**Repo version:** `starhermit.txt` `version=1.0.0`, `contentVersion=1`, engine 1.62.0 (host API 1.62),
+**Repo version:** `starhermit.txt` `version=1.0.0`, `contentVersion=1`, engine 1.71.0 (host API 1.70),
 `js/content.js` `CONTENT_VERSION = 1`, `js/rules.js` `STATE_VERSION = 1`.
 
 ## 1. Overview
@@ -15,7 +15,7 @@ restoration jobs that bring a fog-bound harbor town back to life.
 | Genre | Single-screen merge puzzler with an authored task list |
 | Players | 1, local, offline after first load |
 | Session | 60–150 s per stage (the shipped stage wins in 8 hint-optimal moves; human play 15–25) |
-| Platforms | StarHermit engine 1.62.0 script game: natively in the StarHermit client and in desktop and mobile browsers (the engine's web runtime), portrait and landscape |
+| Platforms | StarHermit engine 1.71.0 script game: natively in the StarHermit client and in desktop and mobile browsers (the engine's web runtime), portrait and landscape |
 | Rendering | `starhermit:ui` board (a grid of cell widgets with painted glyphs and text labels) over a painted harbor backdrop (`starhermit:canvas` + `starhermit:draw`) and spark layer, switched by the runtime's graphics tier. No 3D scene. |
 | Audio | `starhermit:audio` clips on the runtime's effects and interface buses, 14 authored Opus one-shots plus a looped ambience bed |
 
@@ -374,7 +374,7 @@ at the rail's width, measured titles, so a 30 % longer German string reflows ins
 
 **Manifest.** `starhermit.txt`: `name`, `description`, `owner`, `server=score-script.js` (the leaderboard
 script), `version`, `contentVersion`, `cover`, `launch=index.html` (the engine's loader), `engine.api=1`,
-`engine.entry=src/main.ts`, `engine.version=1.62.0`, `engine.minor=62`,
+`engine.entry=src/main.ts`, `engine.version=1.71.0`, `engine.minor=70`,
 `engine.capabilities=platform,storage,clipboard`, the four actions `control.deliver=KeyD`, `control.hint=KeyH`,
 `control.restart=KeyR`, `control.clear=Escape` and their gamepad defaults (`North`, `West`, `Start`, `East`).
 
@@ -412,7 +412,7 @@ achievements.
 
 **One package, two runtimes.** The TypeScript in `src/` runs natively in the engine's interpreter (the
 StarHermit client) and in browsers in a worker of the engine's web runtime, which `index.html` (the loader
-`starhermit package --web` writes, pinning engine 1.62.0 on wiki.starhermit.com by hash) starts. The pure game
+`starhermit package --web` writes, pinning engine 1.71.0 on wiki.starhermit.com by hash) starts. The pure game
 logic stays classic scripts in `js/`, loaded with `loadClassic` and tested by Node as they ship.
 
 | Path | Responsibility |
@@ -517,9 +517,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.62.0
+## Engine 1.71.0
 
-The game pins `engine.version=1.62.0` and `engine.minor=62`.
+The game pins `engine.version=1.71.0` and `engine.minor=70`.
 
 Memory limits stay unset. On 1.62 the runtime derives `gpu_mib`, `mesh_mib`, `image_mib`, `heap_mib` and `instances` from the device and from the graphics level the budgets follow (`budgets().level`). Choosing a higher level in Options › Graphics changes samples, scale and shadows, not those budgets. The harbor sets neither `engine.limits.instances` nor the 1.61 ceilings: it draws no instanced meshes and stays inside the standing caps. It also sets no `engine.limits.at.<level>` line.
 
