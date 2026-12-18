@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:01.266857+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T14:25:17.380341+00:00",
+    "coverArtUpdatedAt": "2026-12-18T16:28:26.407788+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T14:25:17.367437+00:00",
+      "deployedAt": "2026-12-18T16:28:26.392304+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.71.0",
+      "engineVersion": "1.72.0",
       "deployWarning": null
     },
     "description": "Merge matching tools and fulfill restoration jobs to bring a foggy harbor town back to life.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T14:25:17.715Z",
-  "sourceCommit": "5207f710552a75f97502f1dd6db0b3c73d1a33ad",
-  "bytesReceived": 3634030,
-  "archiveSha256": "819729c56fde3b485373c2ffabd68cbba4a80f409100d03430d5fd9182cac10e",
+  "publishedAt": "2026-12-18T16:28:26.530Z",
+  "sourceCommit": "56210e68351a5dbae407fc578b1ddc6af61d43ac",
+  "bytesReceived": 3634022,
+  "archiveSha256": "eae363bc0aa08744ff1ee059edc7d90ff1f6655f4a3bb07a37298599257d644e",
   "indexSha256": "104fc22ca88408999ccb4f6e6a92889eae38f1fb7de6ace69c581b88d3d1d64e",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 3634030,
+    "bytesReceived": 3634022,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.71.0",
+    "engineVersion": "1.72.0",
     "deployWarning": null
   },
   "liveVerification": {
